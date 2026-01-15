@@ -25,6 +25,7 @@ interface MusicPlayerState {
   darkMode: boolean;
   dominantColor: string;
   accentColor: string;
+  sleepTimer: number | null; // time remaining in seconds, null if off
 }
 
 interface MusicPlayerContextType extends MusicPlayerState {
@@ -40,6 +41,7 @@ interface MusicPlayerContextType extends MusicPlayerState {
   setVolume: (volume: number) => void;
   seekTo: (time: number) => void;
   extractColors: (imageUrl: string) => void;
+  setSleepTimer: (minutes: number | null) => void;
 }
 
 const MusicPlayerContext = createContext<MusicPlayerContextType | undefined>(undefined);
@@ -122,50 +124,51 @@ const loadState = () => {
 };
 
 export function MusicPlayerProvider({ children }: { children: React.ReactNode }) {
-  const savedState = loadState();
-  const initialSong = savedState?.currentSongId
-      ? mockSongs.find(s => s.id === savedState.currentSongId) || mockSongs[0]
-      : mockSongs[0];
+  const [state, setState] = useState<MusicPlayerState>(() => {
+    const savedState = loadState();
+    const initialSong = savedState?.currentSongId
+        ? mockSongs.find(s => s.id === savedState.currentSongId) || mockSongs[0]
+        : mockSongs[0];
 
-  const [state, setState] = useState<MusicPlayerState>({
-    currentSong: initialSong,
-    playlist: mockSongs,
-    isPlaying: false,
-    currentTime: 0,
-    duration: 0,
-    volume: savedState?.volume ?? 0.7,
-    isLooping: savedState?.isLooping ?? false,
-    isShuffling: savedState?.isShuffling ?? false,
-    darkMode: savedState?.darkMode ?? false,
-    dominantColor: initialSong.primaryColor || '#6750A4',
-    accentColor: initialSong.secondaryColor || '#E8DEF8'
+    return {
+      currentSong: initialSong,
+      playlist: mockSongs,
+      isPlaying: false,
+      currentTime: 0,
+      duration: 0,
+      volume: savedState?.volume ?? 0.7,
+      isLooping: savedState?.isLooping ?? false,
+      isShuffling: savedState?.isShuffling ?? false,
+      darkMode: savedState?.darkMode ?? false,
+      dominantColor: initialSong.primaryColor || '#6750A4',
+      accentColor: initialSong.secondaryColor || '#E8DEF8',
+      sleepTimer: null
+    };
   });
-
-  const [currentSongIndex, setCurrentSongIndex] = useState(
-      mockSongs.findIndex(s => s.id === initialSong.id)
-  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Helper to play next song logic inside effect
   const playNextSong = useCallback(() => {
-      let nextIndex;
-      if (state.isShuffling) {
-        nextIndex = Math.floor(Math.random() * state.playlist.length);
-      } else {
-        nextIndex = (currentSongIndex + 1) % state.playlist.length;
-      }
+      setState(prev => {
+        const currentIndex = prev.playlist.findIndex(s => s.id === prev.currentSong?.id);
+        let nextIndex;
+        if (prev.isShuffling) {
+          nextIndex = Math.floor(Math.random() * prev.playlist.length);
+        } else {
+          nextIndex = (currentIndex + 1) % prev.playlist.length;
+        }
 
-      setCurrentSongIndex(nextIndex);
-      const nextSong = state.playlist[nextIndex];
-      setState(prev => ({
-        ...prev,
-        currentSong: nextSong,
-        currentTime: 0,
-        dominantColor: nextSong.primaryColor || '#6750A4',
-        accentColor: nextSong.secondaryColor || '#E8DEF8'
-      }));
-  }, [state.isShuffling, state.playlist, currentSongIndex]);
+        const nextSong = prev.playlist[nextIndex];
+        return {
+          ...prev,
+          currentSong: nextSong,
+          currentTime: 0,
+          dominantColor: nextSong.primaryColor || '#6750A4',
+          accentColor: nextSong.secondaryColor || '#E8DEF8'
+        };
+      });
+  }, []);
 
   // Initialize Audio
   useEffect(() => {
@@ -191,6 +194,25 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
       audio.pause();
     };
   }, []); // Only run once on mount
+
+  // Sleep Timer Logic
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval>;
+    if (state.sleepTimer !== null && state.sleepTimer > 0) {
+      interval = setInterval(() => {
+        setState(prev => {
+          if (prev.sleepTimer === null || prev.sleepTimer <= 0) return prev;
+          const newTime = prev.sleepTimer - 1;
+          if (newTime <= 0) {
+            // Timer finished
+            return { ...prev, sleepTimer: null, isPlaying: false };
+          }
+          return { ...prev, sleepTimer: newTime };
+        });
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [state.sleepTimer]);
 
   // Refactoring audio event listeners to be responsive to state changes
   useEffect(() => {
@@ -291,21 +313,21 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
   };
 
   const previousSong = () => {
-    const prevIndex = currentSongIndex === 0 ? state.playlist.length - 1 : currentSongIndex - 1;
-    setCurrentSongIndex(prevIndex);
-    const prevSong = state.playlist[prevIndex];
-    setState(prev => ({
-      ...prev,
-      currentSong: prevSong,
-      currentTime: 0,
-      dominantColor: prevSong.primaryColor || '#6750A4',
-      accentColor: prevSong.secondaryColor || '#E8DEF8'
-    }));
+    setState(prev => {
+      const currentIndex = prev.playlist.findIndex(s => s.id === prev.currentSong?.id);
+      const prevIndex = currentIndex <= 0 ? prev.playlist.length - 1 : currentIndex - 1;
+      const prevSong = prev.playlist[prevIndex];
+      return {
+        ...prev,
+        currentSong: prevSong,
+        currentTime: 0,
+        dominantColor: prevSong.primaryColor || '#6750A4',
+        accentColor: prevSong.secondaryColor || '#E8DEF8'
+      };
+    });
   };
 
   const selectSong = (song: Song) => {
-    const index = state.playlist.findIndex(s => s.id === song.id);
-    setCurrentSongIndex(index);
     setState(prev => ({
       ...prev,
       currentSong: song,
@@ -339,6 +361,14 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const setSleepTimer = (minutes: number | null) => {
+    if (minutes === null) {
+      setState(prev => ({ ...prev, sleepTimer: null }));
+    } else {
+      setState(prev => ({ ...prev, sleepTimer: minutes * 60 }));
+    }
+  };
+
   useEffect(() => {
     if (state.darkMode) {
       document.documentElement.classList.add('dark');
@@ -360,7 +390,8 @@ export function MusicPlayerProvider({ children }: { children: React.ReactNode })
     toggleDarkMode,
     setVolume,
     seekTo,
-    extractColors
+    extractColors,
+    setSleepTimer
   };
 
   return (
