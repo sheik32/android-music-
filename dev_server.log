@@ -1,0 +1,10 @@
+
+> Android Music Player with Spinning Gramophone (Community)@0.1.0 dev
+> vite --port 3000
+
+
+  VITE v6.3.5  ready in 237 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: use --host to expose
+2:00:48 PM [vite] (client) hmr update /src/components/MusicPlayerContext.tsx
