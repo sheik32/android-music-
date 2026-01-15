@@ -3,10 +3,11 @@ import { useMusicPlayer } from './MusicPlayerContext';
 import { Button } from './ui/button';
 import { Switch } from './ui/switch';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from './ui/sheet';
-import { Settings, Moon, Sun, Volume2, Repeat, Shuffle, HardDrive, Smartphone } from 'lucide-react';
+import { Settings, Moon, Sun, Volume2, Repeat, Shuffle, HardDrive, Smartphone, Timer } from 'lucide-react';
 import { Label } from './ui/label';
 import { Separator } from './ui/separator';
 import { Card, CardContent } from './ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 export function SettingsPanel() {
   const { 
@@ -17,14 +18,22 @@ export function SettingsPanel() {
     dominantColor,
     accentColor,
     playlist,
+    sleepTimer,
     toggleDarkMode, 
     toggleLoop, 
     toggleShuffle,
-    setVolume
+    setVolume,
+    setSleepTimer
   } = useMusicPlayer();
 
   const internalSongs = playlist.filter(song => song.source === 'internal');
   const sdCardSongs = playlist.filter(song => song.source === 'sdcard');
+
+  // Helper to format remaining time
+  const formatTime = (seconds: number) => {
+    const mins = Math.ceil(seconds / 60);
+    return `${mins}m left`;
+  };
 
   return (
     <Sheet>
@@ -111,6 +120,38 @@ export function SettingsPanel() {
                   checked={isShuffling}
                   onCheckedChange={toggleShuffle}
                 />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div
+                    className="w-8 h-8 rounded-full flex items-center justify-center"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    <Timer className="w-4 h-4" style={{ color: dominantColor }} />
+                  </div>
+                  <div className="flex flex-col">
+                    <Label className="text-sm">Sleep Timer</Label>
+                    {sleepTimer !== null && (
+                      <span className="text-xs text-muted-foreground">{formatTime(sleepTimer)}</span>
+                    )}
+                  </div>
+                </div>
+                <Select
+                  onValueChange={(value) => setSleepTimer(value === 'off' ? null : parseInt(value))}
+                  value={sleepTimer === null ? 'off' : undefined}
+                >
+                  <SelectTrigger className="w-[100px] h-8 text-xs">
+                    <SelectValue placeholder="Off" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="off">Off</SelectItem>
+                    <SelectItem value="15">15 min</SelectItem>
+                    <SelectItem value="30">30 min</SelectItem>
+                    <SelectItem value="45">45 min</SelectItem>
+                    <SelectItem value="60">60 min</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
